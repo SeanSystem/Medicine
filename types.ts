@@ -37,3 +37,12 @@ export interface MeridianInfo {
   indications: string;
   keyPoints: string[];
 }
+
+export interface AcupointInfo {
+  name: string;
+  code: string;
+  location: string;
+  function: string; // Traditional functions (e.g. Clears Heat)
+  indications: string; // Symptoms treated
+  technique: string; // Needling method
+}

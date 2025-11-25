@@ -1,9 +1,9 @@
 import { GoogleGenAI, Type, Schema } from "@google/genai";
-import { MeridianInfo } from "../types";
+import { MeridianInfo, AcupointInfo } from "../types";
 
 const GEMINI_API_KEY = process.env.API_KEY || '';
 
-// Define the response schema
+// Define the response schema for Meridians
 const meridianSchema: Schema = {
   type: Type.OBJECT,
   properties: {
@@ -26,6 +26,32 @@ const meridianSchema: Schema = {
     },
   },
   required: ["description", "direction", "indications", "keyPoints"],
+};
+
+// Define the response schema for Acupoints
+const acupointSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    name: { type: Type.STRING },
+    code: { type: Type.STRING },
+    location: {
+      type: Type.STRING,
+      description: "Anatomical location of the acupoint.",
+    },
+    function: {
+      type: Type.STRING,
+      description: "TCM functions (e.g., Regulates Qi, Clears Heat).",
+    },
+    indications: {
+      type: Type.STRING,
+      description: "Common conditions treated by this point.",
+    },
+    technique: {
+      type: Type.STRING,
+      description: "Standard needling or moxibustion technique.",
+    },
+  },
+  required: ["name", "code", "location", "function", "indications", "technique"],
 };
 
 export const fetchMeridianInfo = async (meridianName: string): Promise<MeridianInfo | null> => {
@@ -54,6 +80,35 @@ export const fetchMeridianInfo = async (meridianName: string): Promise<MeridianI
     return null;
   } catch (error) {
     console.error("Error fetching meridian info:", error);
+    return null;
+  }
+};
+
+export const fetchAcupointInfo = async (name: string, code: string): Promise<AcupointInfo | null> => {
+  if (!GEMINI_API_KEY) {
+    console.error("API Key is missing");
+    return null;
+  }
+
+  try {
+    const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+    
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: `请详细介绍穴位：“${name}” (${code})。`,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: acupointSchema,
+        systemInstruction: "You are an expert TCM practitioner. Provide detailed clinical information about the specific acupoint.",
+      },
+    });
+
+    if (response.text) {
+      return JSON.parse(response.text) as AcupointInfo;
+    }
+    return null;
+  } catch (error) {
+    console.error("Error fetching acupoint info:", error);
     return null;
   }
 };

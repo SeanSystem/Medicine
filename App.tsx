@@ -1,15 +1,22 @@
 import React, { useState, useCallback } from 'react';
-import { MeridianId, MeridianInfo } from './types';
+import { MeridianId, MeridianInfo, Acupoint, AcupointInfo } from './types';
 import { MERIDIANS } from './constants';
 import BodyMap from './components/BodyMap';
 import InfoPanel from './components/InfoPanel';
 import Sidebar from './components/Sidebar';
-import { fetchMeridianInfo } from './services/geminiService';
+import AcupointModal from './components/AcupointModal';
+import { fetchMeridianInfo, fetchAcupointInfo } from './services/geminiService';
 
 const App: React.FC = () => {
   const [selectedId, setSelectedId] = useState<MeridianId | null>(null);
   const [meridianData, setMeridianData] = useState<Record<string, MeridianInfo>>({});
-  const [loading, setLoading] = useState<boolean>(false);
+  const [meridianLoading, setMeridianLoading] = useState<boolean>(false);
+  
+  // Acupoint State
+  const [selectedAcupoint, setSelectedAcupoint] = useState<Acupoint | null>(null);
+  const [acupointData, setAcupointData] = useState<Record<string, AcupointInfo>>({});
+  const [acupointLoading, setAcupointLoading] = useState<boolean>(false);
+
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const handleSelect = useCallback(async (id: MeridianId) => {
@@ -22,7 +29,7 @@ const App: React.FC = () => {
     }
 
     // Fetch from API
-    setLoading(true);
+    setMeridianLoading(true);
     const meridianName = MERIDIANS.find(m => m.id === id)?.name || '';
     if (meridianName) {
       const data = await fetchMeridianInfo(meridianName);
@@ -30,12 +37,36 @@ const App: React.FC = () => {
         setMeridianData(prev => ({ ...prev, [id]: data }));
       }
     }
-    setLoading(false);
+    setMeridianLoading(false);
   }, [meridianData]);
+
+  const handleAcupointClick = useCallback(async (point: Acupoint) => {
+    setSelectedAcupoint(point);
+    
+    // Check cache using unique code (e.g. LU1_L)
+    // Note: We strip _L / _R for display but use full key for cache if needed. 
+    // Actually, descriptions are same for Left/Right, so we can cache by the base code.
+    const baseCode = point.code.replace(/_[LR]$/, '');
+    
+    if (acupointData[baseCode]) {
+      return;
+    }
+
+    setAcupointLoading(true);
+    const data = await fetchAcupointInfo(point.name, baseCode);
+    if (data) {
+      setAcupointData(prev => ({ ...prev, [baseCode]: data }));
+    }
+    setAcupointLoading(false);
+  }, [acupointData]);
+
+  const closeAcupointModal = () => {
+    setSelectedAcupoint(null);
+  };
 
   // Mobile Select UI
   const MobileSelector = () => (
-    <div className="md:hidden fixed bottom-4 left-4 right-4 z-50">
+    <div className="md:hidden fixed bottom-4 left-4 right-4 z-40">
        <button 
          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
          className="w-full bg-[#fdfbf7] text-[#2c1810] p-4 border-2 border-[#2c1810] shadow-lg font-bold flex justify-between items-center calligraphy text-xl"
@@ -91,7 +122,11 @@ const App: React.FC = () => {
 
         {/* Ancient Map Container */}
         <div className="flex-1 relative overflow-hidden flex items-center justify-center">
-          <BodyMap selectedId={selectedId} onSelect={handleSelect} />
+          <BodyMap 
+            selectedId={selectedId} 
+            onSelect={handleSelect} 
+            onAcupointClick={handleAcupointClick}
+          />
         </div>
         
         <MobileSelector />
@@ -117,9 +152,19 @@ const App: React.FC = () => {
          <InfoPanel 
            selectedId={selectedId} 
            info={selectedId ? meridianData[selectedId] : null} 
-           loading={loading}
+           loading={meridianLoading}
          />
       </div>
+
+      {/* Acupoint Modal Overlay */}
+      {selectedAcupoint && (
+        <AcupointModal 
+          info={selectedAcupoint ? acupointData[selectedAcupoint.code.replace(/_[LR]$/, '')] : null}
+          loading={acupointLoading}
+          onClose={closeAcupointModal}
+          pointName={selectedAcupoint.name}
+        />
+      )}
     </div>
   );
 };
